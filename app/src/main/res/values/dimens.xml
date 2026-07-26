@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="avatar_size">44dp</dimen>
+    <dimen name="avatar_size_small">26dp</dimen>
+    <dimen name="screen_padding">18dp</dimen>
+</resources>
