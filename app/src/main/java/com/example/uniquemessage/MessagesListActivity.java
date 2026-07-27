@@ -254,6 +254,46 @@ public class MessagesListActivity extends AppCompatActivity {
     }
 
     private void showBinSettingsDialog() {
+        String[] settingsOptions = new String[]{
+                "OTP Auto Move to Bin (" + settingsManager.getOtpAutoMoveLabel() + ")",
+                "Bin Auto Delete (" + settingsManager.getAutoDeleteDaysLabel() + ")"
+        };
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle("Settings");
+        builder.setItems(settingsOptions, (dialog, whichOption) -> {
+            if (whichOption == 0) {
+                showOtpAutoMoveSettingDialog();
+            } else if (whichOption == 1) {
+                showBinAutoDeleteSettingDialog();
+            }
+        });
+        builder.setNegativeButton("Close", null);
+        builder.show();
+    }
+
+    private void showOtpAutoMoveSettingDialog() {
+        int currentMins = settingsManager.getOtpAutoMoveMinutes();
+        int currentIndex = BinSettingsManager.getOtpOptionIndex(currentMins);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle("OTP Auto Move to Bin");
+        builder.setSingleChoiceItems(BinSettingsManager.OTP_AUTO_MOVE_LABELS, currentIndex, (dialog, which) -> {
+            int selectedMins = BinSettingsManager.OTP_AUTO_MOVE_OPTIONS[which];
+            settingsManager.setOtpAutoMoveMinutes(selectedMins);
+            Toast.makeText(this, "OTP Auto Move set to " + BinSettingsManager.OTP_AUTO_MOVE_LABELS[which], Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+
+            // Re-evaluate existing OTP conversations live with new setting
+            if (viewModel != null) {
+                viewModel.syncSmsDatabase();
+            }
+        });
+        builder.setNegativeButton("Cancel", null);
+        builder.show();
+    }
+
+    private void showBinAutoDeleteSettingDialog() {
         int currentDays = settingsManager.getAutoDeleteDays();
         int currentIndex = BinSettingsManager.getOptionIndex(currentDays);
 
@@ -304,12 +344,7 @@ public class MessagesListActivity extends AppCompatActivity {
     }
 
     private boolean checkPermissions() {
-        for (String permission : REQUIRED_PERMISSIONS) {
-            if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
-                return false;
-            }
-        }
-        return true;
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED;
     }
 
     private void requestPermissions() {
@@ -339,40 +374,14 @@ public class MessagesListActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == PERMISSION_REQUEST_CODE) {
-            boolean allGranted = true;
-            for (int result : grantResults) {
-                if (result != PackageManager.PERMISSION_GRANTED) {
-                    allGranted = false;
-                    break;
-                }
-            }
-
-            if (allGranted) {
-                initViewModel();
-            } else {
-                boolean dontAskAgain = false;
-                for (String permission : REQUIRED_PERMISSIONS) {
-                    if (!ActivityCompat.shouldShowRequestPermissionRationale(this, permission)) {
-                        dontAskAgain = true;
-                        break;
-                    }
-                }
-
-                if (dontAskAgain) {
-                    new AlertDialog.Builder(this)
-                            .setTitle("Permissions Required")
-                            .setMessage("Permissions were denied permanently. Please enable them in App Settings.")
-                            .setPositiveButton("Go to Settings", (dialog, which) -> {
-                                Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                                Uri uri = Uri.fromParts("package", getPackageName(), null);
-                                intent.setData(uri);
-                                startActivity(intent);
-                            })
-                            .setNegativeButton("Cancel", null)
-                            .show();
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED) {
+                if (viewModel == null) {
+                    initViewModel();
                 } else {
-                    Toast.makeText(this, "Permissions are required to use this app.", Toast.LENGTH_SHORT).show();
+                    viewModel.syncSmsDatabase();
                 }
+            } else {
+                Toast.makeText(this, "READ_SMS permission is required to display SMS.", Toast.LENGTH_LONG).show();
             }
         }
     }
@@ -404,6 +413,13 @@ public class MessagesListActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED) {
+            if (viewModel == null) {
+                initViewModel();
+            } else {
+                viewModel.syncSmsDatabase();
+            }
+        }
         // In onResume, ONLY execute if default role is active. NEVER cancel pending actions in onResume!
         if (pendingAction != PendingAction.NONE && SmsDeletionManager.isDefaultSmsApp(this)) {
             executePendingDeletion();
@@ -445,9 +461,9 @@ public class MessagesListActivity extends AppCompatActivity {
             new Thread(() -> {
                 boolean updated = false;
                 for (Conversation c : currentImportantConversations) {
-                    if (c.name == null || c.name.equals(c.address)) {
+                    if (c != null && (c.name == null || c.name.equals(c.address))) {
                         String realName = viewModel.getContactName(c.address);
-                        if (!realName.equals(c.address)) {
+                        if (realName != null && !realName.equals(c.address)) {
                             c.name = realName;
                             updated = true;
                         }
@@ -460,6 +476,7 @@ public class MessagesListActivity extends AppCompatActivity {
 
             filter(currentQuery);
             updateUnreadCount(currentImportantConversations);
+            android.util.Log.d("MessagesListActivity", "[SMS_SYNC] UI refresh completed. Displayed conversations count = " + currentImportantConversations.size());
         });
 
         viewModel.getBinConversations().observe(this, conversations -> {
@@ -468,9 +485,9 @@ public class MessagesListActivity extends AppCompatActivity {
             new Thread(() -> {
                 boolean updated = false;
                 for (Conversation c : currentBinConversations) {
-                    if (c.name == null || c.name.equals(c.address)) {
+                    if (c != null && (c.name == null || c.name.equals(c.address))) {
                         String realName = viewModel.getContactName(c.address);
-                        if (!realName.equals(c.address)) {
+                        if (realName != null && !realName.equals(c.address)) {
                             c.name = realName;
                             updated = true;
                         }

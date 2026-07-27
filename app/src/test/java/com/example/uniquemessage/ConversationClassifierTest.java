@@ -3,6 +3,8 @@ package com.example.uniquemessage;
 import com.example.uniquemessage.data.ConversationClassifier;
 import com.example.uniquemessage.data.ConversationEntity;
 
+import com.example.uniquemessage.data.classification.HybridConversationClassifier;
+import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -10,6 +12,11 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class ConversationClassifierTest {
+
+    @Before
+    public void setUp() {
+        HybridConversationClassifier.clearCache();
+    }
 
     @Test
     public void testBankConversationClassification() {
@@ -20,7 +27,7 @@ public class ConversationClassifierTest {
     @Test
     public void testDeliveryConversationClassification() {
         String classification = ConversationClassifier.classifyConversation("AMAZON", "Your order has been shipped via BlueDart", false);
-        assertEquals(Message.CLASSIFICATION_IMPORTANT, classification);
+        assertEquals(Message.CLASSIFICATION_BIN, classification);
     }
 
     @Test

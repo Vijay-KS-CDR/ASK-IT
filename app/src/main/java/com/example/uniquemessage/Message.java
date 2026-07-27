@@ -4,7 +4,7 @@ import androidx.room.Entity;
 import androidx.room.PrimaryKey;
 
 @Entity(tableName = "messages")
-public class    Message {
+public class   Message {
     public static final int TYPE_INCOMING = 0;
     public static final int TYPE_OUTGOING = 1;
 

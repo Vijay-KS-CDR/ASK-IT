@@ -29,7 +29,7 @@ public class TranslationCache {
     }
 
     public String get(String smsText) {
-        if (TextUtils.isEmpty(smsText)) return null;
+        if (TranslationService.DEVELOPMENT_MODE || TextUtils.isEmpty(smsText)) return null;
 
         // 1. Check in-memory cache
         if (memoryCache.containsKey(smsText)) {

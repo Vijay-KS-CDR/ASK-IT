@@ -29,7 +29,7 @@ public class PrivacyFilter {
     );
 
     private static final Pattern REFERENCE_PATTERN = Pattern.compile(
-            "(?i)\\b(txn(\\s*id|\\s*no)?|transaction(\\s*id)?|utr|reference(\\s*no)?|ref(\\s*no)?|rrn)\\s*[:\\-]?\\s*([A-Za-z0-9]{5,25})\\b"
+            "(?i)\\b(txn(\\s*id|\\s*no)?|transaction(\\s*id)?|utr|reference(\\s*id|\\s*no)?|ref(\\s*id|\\s*no)?|rrn)\\s*[:\\-]?\\s*([A-Za-z0-9]{5,25})\\b"
     );
 
     private static final Pattern PAN_PATTERN = Pattern.compile(
@@ -68,6 +68,18 @@ public class PrivacyFilter {
             "(?i)\\b(\\+?91[\\-\\s]?)?[6-9]\\d{9}\\b"
     );
 
+    private static final Pattern URL_PATTERN = Pattern.compile(
+            "(?i)\\b(https?://|www\\.)[a-z0-9+&@#/%?=~_|!:,.;]*[a-z0-9+&@#/%=~_|]"
+    );
+
+    private static final Pattern AMOUNT_PATTERN = Pattern.compile(
+            "(?i)(?:Rs\\.?|INR|₹|\\$)\\s*\\d+(?:,\\d+)*(?:\\.\\d{1,2})?"
+    );
+
+    private static final Pattern OTP_DIGITS_PATTERN = Pattern.compile(
+            "(?i)\\b(otp|one\\s*time\\s*pass(word)?|verification\\s*code|security\\s*code|auth\\s*code|login\\s*code|passcode|secret\\s*code|confirm(ation)?\\s*code|pin)\\b[\\s:-]*(\\d{4,8})\\b"
+    );
+
     private static final Pattern OTP_CONTEXT_PATTERN = Pattern.compile(
             "(?i)\\b(otp|one\\s*time\\s*pass(word)?|verification\\s*code|security\\s*code|auth\\s*code|login\\s*code|passcode|secret\\s*code|confirm(ation)?\\s*code)\\b"
     );
@@ -85,70 +97,79 @@ public class PrivacyFilter {
 
         String result = message;
 
-        // 1. Mask Email first
+        // 1. Mask URLs first
+        result = URL_PATTERN.matcher(result).replaceAll("[LINK]");
+
+        // 2. Mask Email
         result = EMAIL_PATTERN.matcher(result).replaceAll("[EMAIL]");
 
-        // 2. Mask UPI ID
+        // 3. Mask UPI ID
         result = UPI_PATTERN.matcher(result).replaceAll("[UPI_ID]");
 
-        // 3. Mask Card Numbers (16-digit or masked format)
+        // 4. Mask Card Numbers (16-digit or masked format)
         result = CARD_PATTERN.matcher(result).replaceAll("[CARD_NUMBER]");
 
-        // 4. Mask PAN
+        // 5. Mask PAN
         result = PAN_PATTERN.matcher(result).replaceAll("[PAN]");
 
-        // 5. Mask IFSC
+        // 6. Mask IFSC
         result = IFSC_PATTERN.matcher(result).replaceAll("[IFSC]");
 
-        // 6. Mask Aadhaar Number
+        // 7. Mask Aadhaar Number
         Matcher aadhaarMatcher = AADHAAR_PATTERN.matcher(result);
         if (aadhaarMatcher.find()) {
             result = aadhaarMatcher.replaceAll("$1 [AADHAAR]").replaceAll("^\\s*\\[AADHAAR\\]", "[AADHAAR]").trim();
         }
 
-        // 7. Mask Account Number
+        // 8. Mask Account Number
         Matcher accountMatcher = ACCOUNT_PATTERN.matcher(result);
         if (accountMatcher.find()) {
             result = accountMatcher.replaceAll("$1 [ACCOUNT_NUMBER]");
         }
 
-        // 8. Mask Transaction / Reference IDs
+        // 9. Mask Transaction / Reference IDs
         Matcher refMatcher = REFERENCE_PATTERN.matcher(result);
         if (refMatcher.find()) {
             result = refMatcher.replaceAll("$1 [REFERENCE_ID]");
         }
 
-        // 9. Mask Customer ID
+        // 10. Mask Customer ID
         Matcher custMatcher = CUSTOMER_ID_PATTERN.matcher(result);
         if (custMatcher.find()) {
             result = custMatcher.replaceAll("$1 [CUSTOMER_ID]");
         }
 
-        // 10. Mask CRN
+        // 11. Mask CRN
         Matcher crnMatcher = CRN_PATTERN.matcher(result);
         if (crnMatcher.find()) {
             result = crnMatcher.replaceAll("$1 [CRN]");
         }
 
-        // 11. Mask Loan Number
+        // 12. Mask Loan Number
         Matcher loanMatcher = LOAN_PATTERN.matcher(result);
         if (loanMatcher.find()) {
             result = loanMatcher.replaceAll("$1 [LOAN_ACCOUNT]");
         }
 
-        // 12. Mask Policy Number
+        // 13. Mask Policy Number
         Matcher policyMatcher = POLICY_PATTERN.matcher(result);
         if (policyMatcher.find()) {
             result = policyMatcher.replaceAll("$1 [POLICY_NUMBER]");
         }
 
-        // 13. Mask Tracking Number
+        // 14. Mask Tracking Number
         Matcher trackingMatcher = TRACKING_PATTERN.matcher(result);
         if (trackingMatcher.find()) {
             result = trackingMatcher.replaceAll("$1 [TRACKING_ID]");
         }
 
-        // 14. Mask Phone Numbers ONLY IF it is not part of an OTP context
+        // 15. Mask OTP Digits
+        Matcher otpMatcher = OTP_DIGITS_PATTERN.matcher(result);
+        if (otpMatcher.find()) {
+            result = otpMatcher.replaceAll("$1 [OTP]");
+        }
+
+        // 16. Mask Phone Numbers
         if (!OTP_CONTEXT_PATTERN.matcher(result).find()) {
             result = PHONE_PATTERN.matcher(result).replaceAll("[PHONE_NUMBER]");
         }

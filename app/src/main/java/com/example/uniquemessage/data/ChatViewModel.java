@@ -39,7 +39,7 @@ public class ChatViewModel extends AndroidViewModel {
     public void translateMessage(Message message) {
         if (message == null || message.text == null || message.text.trim().isEmpty()) return;
 
-        if (message.translationStatus == Message.STATUS_SUCCESS && message.translatedText != null && !message.translatedText.isEmpty()) {
+        if (!com.example.uniquemessage.ai.TranslationService.DEVELOPMENT_MODE && message.translationStatus == Message.STATUS_SUCCESS && message.translatedText != null && !message.translatedText.isEmpty()) {
             return;
         }
 

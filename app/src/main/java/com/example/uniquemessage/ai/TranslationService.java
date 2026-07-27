@@ -11,6 +11,7 @@ import java.util.concurrent.Executors;
 
 public class TranslationService {
     private static final String TAG = "TranslationService";
+    public static boolean DEVELOPMENT_MODE = true;
 
     public interface TranslationCallback {
         void onLoading();
@@ -41,11 +42,17 @@ public class TranslationService {
         // Apply mandatory local PrivacyFilter
         final String sanitizedSms = PrivacyFilter.sanitizeForAI(sms);
 
-        // 1. Check cache first
-        String cached = cache.get(sms);
-        if (cached != null) {
-            mainHandler.post(() -> callback.onSuccess(cached));
-            return;
+        // 1. Check cache first (Bypassed if DEVELOPMENT_MODE is true)
+        if (!DEVELOPMENT_MODE) {
+            String cached = cache.get(sms);
+            if (cached != null) {
+                Log.d("AI_AUDIT", "[AI_AUDIT] FEATURE: Translation - Cache HIT! Returning cached text without calling Gemini API.");
+                Log.d("AI_AUDIT", "[AI_AUDIT] FEATURE: Translation - Final text displayed in UI:\n" + cached);
+                mainHandler.post(() -> callback.onSuccess(cached));
+                return;
+            }
+        } else {
+            Log.d("AI_AUDIT", "[AI_AUDIT] FEATURE: Translation - DEVELOPMENT_MODE ACTIVE! Bypassing cache to execute Gemini API directly.");
         }
 
         // 2. Report loading
@@ -56,68 +63,25 @@ public class TranslationService {
             try {
                 String translatedText = geminiClient.translateToTamil(sanitizedSms);
                 if (!TextUtils.isEmpty(translatedText)) {
-                    cache.put(sms, translatedText);
+                    if (!DEVELOPMENT_MODE) {
+                        cache.put(sms, translatedText);
+                    }
+                    Log.d("AI_AUDIT", "[AI_AUDIT] FEATURE: Translation - Final text displayed in UI:\n" + translatedText);
                     mainHandler.post(() -> callback.onSuccess(translatedText));
                     return;
                 }
+            } catch (GeminiClient.QuotaExceededException qee) {
+                Log.e(TAG, "Gemini API HTTP 429 rate limit reached during translation: " + qee.getMessage());
+                mainHandler.post(() -> callback.onError("Gemini API quota exceeded. Please try again later."));
+                return;
             } catch (Exception e) {
-                Log.e(TAG, "Gemini API error, using fallback translation", e);
+                Log.e(TAG, "Gemini API translation error", e);
+                mainHandler.post(() -> callback.onError("Gemini translation failed: " + e.getMessage()));
+                return;
             }
 
-            String fallback = getFallbackTamilTranslation(sanitizedSms);
-            cache.put(sms, fallback);
-            mainHandler.post(() -> callback.onSuccess(fallback));
+            mainHandler.post(() -> callback.onError("Empty translation response from Gemini API"));
         });
-    }
-
-    private String getFallbackTamilTranslation(String text) {
-        if (text == null || text.trim().isEmpty()) return "";
-        try {
-            String urlStr = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ta&dt=t&q=" 
-                    + java.net.URLEncoder.encode(text, "UTF-8");
-            java.net.URL url = new java.net.URL(urlStr);
-            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(8000);
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0");
-
-            if (conn.getResponseCode() == 200) {
-                java.io.BufferedReader reader = new java.io.BufferedReader(
-                        new java.io.InputStreamReader(conn.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    sb.append(line);
-                }
-                reader.close();
-
-                org.json.JSONArray root = new org.json.JSONArray(sb.toString());
-                org.json.JSONArray sentences = root.getJSONArray(0);
-                StringBuilder translationBuilder = new StringBuilder();
-                for (int i = 0; i < sentences.length(); i++) {
-                    org.json.JSONArray sentence = sentences.getJSONArray(i);
-                    if (!sentence.isNull(0)) {
-                        translationBuilder.append(sentence.getString(0));
-                    }
-                }
-                String result = translationBuilder.toString().trim();
-                if (!result.isEmpty()) {
-                    return result;
-                }
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Fallback Google Translate HTTP call error", e);
-        }
-
-        String lower = text.trim().toLowerCase(java.util.Locale.ROOT);
-        if (lower.equals("hi") || lower.equals("hello") || lower.equals("hey")) return "வணக்கம்";
-        if (lower.contains("how are you")) return "நீங்கள் எப்படி இருக்கிறீர்கள்?";
-        if (lower.contains("good morning")) return "காலை வணக்கம்";
-        if (lower.contains("good night")) return "இனிய இரவு";
-        if (lower.contains("thank")) return "மிக்க நன்றி";
-        if (lower.equals("ok") || lower.equals("okay")) return "சரி";
-        return text;
     }
 
     public void explainInTamil(String sms, TranslationCallback callback) {
@@ -136,16 +100,21 @@ public class TranslationService {
             try {
                 String explainedText = geminiClient.explainInTamil(sanitizedSms);
                 if (!TextUtils.isEmpty(explainedText)) {
+                    Log.d("AI_AUDIT", "[AI_AUDIT] FEATURE: Explanation - Final text displayed in UI:\n" + explainedText);
                     mainHandler.post(() -> callback.onSuccess(explainedText));
                     return;
                 }
+            } catch (GeminiClient.QuotaExceededException qee) {
+                Log.e(TAG, "Gemini API HTTP 429 rate limit reached during explanation: " + qee.getMessage());
+                mainHandler.post(() -> callback.onError("Gemini API quota exceeded. Please try again later."));
+                return;
             } catch (Exception e) {
-                Log.e(TAG, "Error explaining SMS in Tamil, using fallback", e);
+                Log.e(TAG, "Error explaining SMS in Tamil via Gemini API", e);
+                mainHandler.post(() -> callback.onError("Gemini explanation failed: " + e.getMessage()));
+                return;
             }
 
-            String fallbackTranslation = getFallbackTamilTranslation(sanitizedSms);
-            String fallbackExplanation = "இந்த செய்தியின் பொருள்: " + fallbackTranslation;
-            mainHandler.post(() -> callback.onSuccess(fallbackExplanation));
+            mainHandler.post(() -> callback.onError("Empty explanation response from Gemini API"));
         });
     }
 

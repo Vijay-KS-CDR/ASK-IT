@@ -46,22 +46,19 @@ public interface SmsDao {
            "ORDER BY m.date DESC")
     LiveData<List<Conversation>> getAllConversations();
 
-    @Query("SELECT m.address AS address, " +
+    @Query("SELECT " +
+           "c.address AS address, " +
            "COALESCE(NULLIF(c.displayName, ''), m.address) AS name, " +
            "COALESCE(m.senderInitials, '?') AS initials, " +
            "COALESCE(m.text, '') AS lastMessage, " +
            "COALESCE(m.time, '') AS time, " +
-           "m.date AS date, " +
+           "COALESCE(m.date, c.lastUpdated) AS date, " +
            "0 AS unreadCount, " +
            "COALESCE(m.avatarColor, -6546256) AS avatarColor " +
-           "FROM messages m " +
-           "LEFT JOIN conversations c ON c.address = m.address " +
-           "WHERE m.id IN (SELECT MAX(id) FROM messages GROUP BY address) " +
-           "AND ( " +
-           "  COALESCE(c.classification, m.classification, 'IMPORTANT') = :classification " +
-           "  OR (:classification = 'IMPORTANT' AND COALESCE(c.classification, m.classification, 'IMPORTANT') NOT IN ('BIN')) " +
-           ") " +
-           "ORDER BY m.date DESC")
+           "FROM conversations c " +
+           "LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE address = c.address) " +
+           "WHERE c.classification = :classification " +
+           "ORDER BY c.lastUpdated DESC, m.date DESC")
     LiveData<List<Conversation>> getAllConversationsByClassification(String classification);
 
     @Query("SELECT DISTINCT address FROM messages WHERE address IS NOT NULL AND address != ''")
@@ -79,11 +76,23 @@ public interface SmsDao {
     @Query("SELECT * FROM messages WHERE address = :address ORDER BY date ASC")
     LiveData<List<Message>> getMessagesForAddress(String address);
 
+    @Query("SELECT text FROM messages WHERE address = :address ORDER BY date DESC LIMIT 1")
+    String getLastMessageTextForAddressSync(String address);
+
+    @Query("SELECT * FROM messages WHERE address = :address ORDER BY date DESC LIMIT 1")
+    Message getLastMessageForAddressSync(String address);
+
+    @Query("SELECT * FROM conversations WHERE primaryCategory = 'OTP' AND userOverride = 0")
+    List<ConversationEntity> getNonOverriddenOtpConversationsSync();
+
     @Query("SELECT MAX(date) FROM messages")
     long getMaxDate();
 
     @Query("SELECT COUNT(*) FROM messages")
     int getMessageCount();
+
+    @Query("SELECT COUNT(*) FROM conversations")
+    int getConversationCount();
 
     @Query("UPDATE conversations SET classification = :classification, userOverride = :userOverride, movedToBinTime = :movedToBinTime WHERE address = :address")
     void updateConversationClassification(String address, String classification, boolean userOverride, long movedToBinTime);

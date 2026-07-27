@@ -22,6 +22,9 @@ public class BinCleanupWorker extends Worker {
             BinSettingsManager settingsManager = new BinSettingsManager(context);
             int retentionDays = settingsManager.getAutoDeleteDays();
 
+            SmsRepository repo = new SmsRepository(context);
+            repo.processExpiredOtpConversations();
+
             if (retentionDays > 0) {
                 long cutoffTime = System.currentTimeMillis() - (retentionDays * 86400000L);
                 AppDatabase db = AppDatabase.getDatabase(context);

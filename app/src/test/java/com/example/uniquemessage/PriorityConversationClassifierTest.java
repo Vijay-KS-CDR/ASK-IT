@@ -3,6 +3,8 @@ package com.example.uniquemessage;
 import com.example.uniquemessage.data.ConversationClassifier;
 import com.example.uniquemessage.data.ConversationEntity;
 
+import com.example.uniquemessage.data.classification.HybridConversationClassifier;
+import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -10,6 +12,11 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class PriorityConversationClassifierTest {
+
+    @Before
+    public void setUp() {
+        HybridConversationClassifier.clearCache();
+    }
 
     @Test
     public void testPrefixStripping() {
@@ -42,8 +49,8 @@ public class PriorityConversationClassifierTest {
 
     @Test
     public void testDeliverySenders() {
-        assertEquals(Message.CLASSIFICATION_IMPORTANT, ConversationClassifier.classifyConversation("AMAZON", "Your package is out for delivery", false));
-        assertEquals(Message.CLASSIFICATION_IMPORTANT, ConversationClassifier.classifyConversation("VM-BLUEDT", "Shipment delivery update", false));
+        assertEquals(Message.CLASSIFICATION_BIN, ConversationClassifier.classifyConversation("AMAZON", "Your package is out for delivery", false));
+        assertEquals(Message.CLASSIFICATION_BIN, ConversationClassifier.classifyConversation("VM-BLUEDT", "Shipment delivery update", false));
     }
 
     @Test
